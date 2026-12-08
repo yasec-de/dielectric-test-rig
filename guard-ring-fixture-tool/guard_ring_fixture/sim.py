@@ -11,7 +11,12 @@ Geometry (mm), z up:
   far boundary of the box at 0 V.
 Returns the HI-to-LO mutual capacitance in pF.
 """
-import numpy as np, scipy.sparse as sp, pyamg, sys, json
+import json
+import sys
+
+import numpy as np
+import pyamg
+import scipy.sparse as sp
 
 E0 = 8.8541878128e-3  # pF/mm
 

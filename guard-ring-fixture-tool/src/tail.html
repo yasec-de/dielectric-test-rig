@@ -386,10 +386,19 @@ function render() {
 
 const status = t => { $('status').textContent = t; };
 $('dlBtn').addEventListener('click', async () => {
-  if (!dl) { status('Downloads are not available in this view. Use the copy buttons and save the text as .kicad_pcb files.'); return; }
-  const data = GEN.bundle(P);
+  const data = GEN.bundle(P), filename = `guard_ring_fixture_a${f(P.a)}_g${f(P.g)}.zip`;
+  if (!dl) {
+    // Outside Claude (local server or file): plain browser download.
+    try {
+      const url = URL.createObjectURL(new Blob([data], { type: 'application/zip' })), a = document.createElement('a');
+      a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      status('Saved. Unzip, open each board in KiCad and press B to fill the zones.');
+    } catch (e) { status('Downloads are not available in this view. Use the copy buttons and save the text as .kicad_pcb files.'); }
+    return;
+  }
   try {
-    await dl.save({ filename: `guard_ring_fixture_a${f(P.a)}_g${f(P.g)}.zip`, data });
+    await dl.save({ filename, data });
     status('Saved. Unzip, open each board in KiCad and press B to fill the zones.');
   } catch (e) {
     const code = e && e.code;
@@ -450,7 +459,6 @@ render(); drawConn();
 const ro = new ResizeObserver(() => draw()); ro.observe($('pv'));
 (async () => {
   try { if (window.claude && claude.use) dl = await claude.use('downloads'); } catch (e) { dl = null; }
-  if (!dl) status('Download works only on the published page in Claude; elsewhere, use the copy buttons.');
 })();
 }
 </script>
