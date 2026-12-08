@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guard-Ring Fixture Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly bench companion; cosy, a little magical, still exact with numbers.
+   IDEA: a Witch Hazel editor window that grows a tiny electronics garden: the board viewer sits in it like a spell book page.
+   PICTURE: the live board in the official Witch Hazel KiCad colours; a cross-section of the guard ring with flowering sprigs.
+   COLOUR and TYPE: Witch Hazel plum ground (#433e56 family), ink #f8f8f2, pink, lavender, cyan, mint, lemon; Fredoka titles, Nunito text, IBM Plex Mono figures.
+   LAYOUT: modest title, viewer with readouts beside it, explainer, parameter sheet, connector source, notes. */
+:root{color-scheme:dark;--bg:#353144;--bg2:#2c2939;--panel:#3c374d;--raise:#48425c;--line:#5a5373;--ink:#f8f8f2;--mute:#bdb6db;--lav:#c5a3ff;--lav2:#dcc8ff;--pink:#ffb8d1;--hot:#ff81ad;--cyan:#1bc5e0;--mint:#c2ffdf;--lemon:#fff352;--peach:#ffc57f;--err:#ff6f9c;--pcb:#131218}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--ink);font:16.5px/1.6 Nunito,system-ui,sans-serif;overflow-x:clip;background:var(--bg);min-height:100vh}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;margin:0;text-wrap:balance;letter-spacing:.005em}
+h2{font-size:clamp(24px,2.6vw,30px);line-height:1.15}h3{font-size:20px;line-height:1.25}
+.band{padding:clamp(20px,3.5vw,44px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.card{background:var(--panel);border:1px solid rgba(220,200,255,.13);border-radius:22px}
+button{font:inherit;font-weight:700;min-height:44px;border-radius:999px;cursor:pointer;transition:background .15s,border-color .15s}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
+a{color:var(--pink);text-decoration-color:rgba(255,184,209,.5);text-underline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:relative}
+header .wrap{display:flex;align-items:center;gap:18px}
+header h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05}
+header p{margin:10px 0 0;max-width:66ch;color:var(--mute)}
+.stars{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.stars svg{position:absolute}
+.stars svg{opacity:.22}
+</style>
+<header class="band" style="padding-bottom:4px">
+<div class="stars" aria-hidden="true">
+<svg width="8" height="8" viewBox="-7 -7 14 14" style="left:58%;top:22px"><path d="M0-7C1 -1 1 -1 7 0C1 1 1 1 0 7C-1 1-1 1-7 0C-1-1-1-1 0-7Z" fill="#fff352"/></svg>
+<svg width="6" height="6" viewBox="-7 -7 14 14" style="left:74%;top:64px"><path d="M0-7C1 -1 1 -1 7 0C1 1 1 1 0 7C-1 1-1 1-7 0C-1-1-1-1 0-7Z" fill="#dcc8ff"/></svg>
+<svg width="7" height="7" viewBox="-7 -7 14 14" style="left:88%;top:30px"><path d="M0-7C1 -1 1 -1 7 0C1 1 1 1 0 7C-1 1-1 1-7 0C-1-1-1-1 0-7Z" fill="#ffb8d1"/></svg>
+<svg width="4" height="4" viewBox="-7 -7 14 14" style="left:95%;top:96px"><path d="M0-7C1 -1 1 -1 7 0C1 1 1 1 0 7C-1 1-1 1-7 0C-1-1-1-1 0-7Z" fill="#c2ffdf"/></svg>
+</div>
+<div class="wrap">
+<div>
+<h1>Guard-ring capacitor fixture</h1>
+<p>Two FR-4 boards that form a guarded parallel-plate capacitor for measuring the permittivity of slab samples with a three-terminal LCR meter (High, Low, Guard). The LO board carries the guarded measuring electrode, the HI board the counter electrode. On each board the electrode is on the inner face (F.Cu, touching the sample), a solid guard plane covers the outer face (B.Cu), and an SMA edge connector carries the signal. Set the geometry below, check the copper in the preview, and download the KiCad files.</p>
+</div>
+</div>
+</header>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(16px,2.5vw,30px);align-items:stretch}
+.viewer{display:flex;flex-direction:column}.viewer .fig{flex:1 0 auto}
+.side{align-content:start}
+.viewer{overflow:hidden}
+.seg{display:flex;flex-wrap:wrap;gap:10px;padding:14px}
+.seg div{display:flex;flex-wrap:wrap;background:var(--bg2);border-radius:999px;padding:4px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--mute);padding:0 15px;min-height:40px}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--lav);color:#2a2338}
+.fig{position:relative;height:clamp(340px,56vw,600px)}.viewer .fig{height:clamp(400px,62vw,680px)}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.viewer .fig{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.viewer .fig>svg{touch-action:pan-x pan-y;cursor:pointer}.viewer .fig>svg text{pointer-events:none}.viewer .fig.active>svg{touch-action:none;cursor:grab}.viewer .fig.active>svg.drag{cursor:grabbing}
+.viewer .fig.active{box-shadow:inset 0 0 0 2px var(--lav)}
+.pzhint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(19,18,24,.6);color:var(--ink);font:700 17px Nunito,sans-serif;border-radius:16px;opacity:0;transition:opacity .2s;pointer-events:none}.pzhint.show{opacity:1}
+.zoomui{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.zoomui button{min-width:44px;padding:0 12px;border:1px solid rgba(220,200,255,.25);background:rgba(44,41,57,.92);color:var(--ink);font-size:18px}
+.zoomui #zFit{font-size:14px}
+.zoomui button:hover{border-color:var(--lav)}
+.viewer .fig{background:var(--pcb);margin:0 14px;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(220,200,255,.08)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:12px 18px 16px;font-size:13.5px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.side{display:grid;gap:16px}
+.read{padding:6px 18px}
+.read div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;padding:10px 0;border-bottom:1px dashed rgba(220,200,255,.16);font-size:15px}
+.read div:last-child{border-bottom:0}.read span:first-child{color:var(--mute);flex:1 1 11em}.read span:last-child{margin-left:auto}.read .num{white-space:normal;text-align:right}.read .big{white-space:nowrap}
+.read .big{font-size:clamp(30px,3.2vw,38px);line-height:1.1;color:var(--pink)}
+.dl{display:grid;gap:10px;padding:0 14px 16px}
+.primary{background:var(--pink);color:#2a2338;border:0;padding:0 20px;font-size:17px;min-height:52px;display:flex;align-items:center;justify-content:center;gap:10px}
+.primary:hover:not(:disabled){background:#ffc9dc}
+.primary:disabled{opacity:.45;cursor:not-allowed}
+.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:0 14px}
+.ghost:hover:not(:disabled){border-color:var(--lav)}
+.ghost:disabled{opacity:.45;cursor:not-allowed}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#status{font-size:13.5px;color:var(--mute);min-height:1.2em;margin:0 6px}
+.checks{padding:16px 16px 18px}.checks h3{margin:0 0 12px 4px}
+#msgs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#msgs li{font-size:14px;padding:11px 14px 11px 38px;border-radius:14px;background:var(--panel);position:relative;border:1px solid rgba(220,200,255,.12)}
+#msgs li::before{content:"";position:absolute;left:14px;top:14px;width:13px;height:13px;border-radius:50%}
+#msgs li.error{color:#ffd1e0;background:rgba(255,111,156,.12);border-color:rgba(255,111,156,.45)}#msgs li.error::before{background:var(--err)}
+#msgs li.warn{color:#fff8b8;background:rgba(255,243,82,.08);border-color:rgba(255,243,82,.35)}#msgs li.warn::before{background:var(--lemon)}
+#msgs li.ok{color:var(--mute)}#msgs li b{color:var(--ink);font-weight:700}#msgs li.ok::before{background:var(--mint)}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap top">
+<div class="viewer card">
+<div class="seg" role="toolbar" aria-label="Preview">
+<div><button id="bLO" aria-pressed="true">LO board</button><button id="bHI" aria-pressed="false">HI board</button></div>
+<div><button id="lF" aria-pressed="true">F.Cu</button><button id="lB" aria-pressed="true">B.Cu</button></div>
+</div>
+<div class="fig"><svg id="pv" role="img" aria-label="Board preview. Press it to unlock, then drag to pan and scroll or pinch to zoom."></svg><div class="zoomui"><button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button><button id="zFit">Reset view</button></div><div class="pzhint" id="pzHint" aria-hidden="true"></div></div>
+<div class="legend"><span><i style="background:rgb(226,114,153)"></i>F.Cu, inner face (touches the sample)</span><span><i style="background:rgb(111,204,219)"></i>B.Cu, outer face</span><span><i style="background:rgb(137,78,99)"></i>F.Mask opening</span><span><i style="background:rgb(78,129,137)"></i>B.Mask opening</span><span><i style="background:rgb(129,255,190)"></i>Board outline (Edge.Cuts)</span><span><i style="background:rgb(227,209,46);border-radius:50%"></i>Via</span><span>Press the preview to unlock it, then drag to pan and scroll or pinch to zoom. Scrolling the page locks it again.</span></div>
+<div class="dl">
+<button class="primary" id="dlBtn"><svg width="18" height="18" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-7C1 -1 1 -1 7 0C1 1 1 1 0 7C-1 1-1 1-7 0C-1-1-1-1 0-7Z" fill="#2a2338"/></svg>Download KiCad files (.zip)</button>
+<div class="row2"><button class="ghost" id="cpLO">Copy LO .kicad_pcb</button><button class="ghost" id="cpHI">Copy HI .kicad_pcb</button></div>
+<p id="status" aria-live="polite"></p>
+</div>
+</div>
+<div class="side">
+<div class="read card" id="read"></div>
+<div class="card checks"><h3>Checks</h3><ul id="msgs"></ul></div>
+</div>
+</div></section>
+
+
+<style>
+.sheet{display:block}.geo{padding:clamp(18px,2.6vw,32px)}
+fieldset{min-inline-size:0;border:0;padding:0;margin:0}
+fieldset+fieldset{border-top:1px dashed rgba(220,200,255,.16);margin-top:20px;padding-top:18px}
+legend{font-family:Fredoka,sans-serif;font-weight:600;font-size:20px;line-height:1.25;padding:0;margin:0 0 12px;color:var(--ink);float:left;width:100%}
+legend+*{clear:both}
+.gbody{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start;padding-top:6px}
+.ill{background:#1d1b26;border-radius:16px;padding:8px;aspect-ratio:1}
+.ill svg{display:block;width:100%;height:auto;font-family:Nunito,sans-serif}
+.ill .n{font-size:11px;fill:#a9a2c8;font-style:normal}.ill .n.d{fill:#2a2338;font-weight:600}
+.f .lbl{font-size:15px;font-weight:600}.f .in.calc{min-height:44px}.f .in.calc output{font:16px "IBM Plex Mono",monospace;text-align:right;padding:0 11px;color:var(--lav2)}
+.ill .dim{color:#dcc8ff}.ill .dim.hl{color:#fff352}
+.ill .dim .l{fill:none;stroke:currentColor;stroke-width:1.4}.ill .dim .a{fill:currentColor}.ill .dim .x{fill:none;stroke:currentColor;stroke-width:.9;stroke-dasharray:3 3;opacity:.7}
+.ill .dim text{fill:currentColor;font-size:15px;font-weight:700;stroke:#1d1b26;stroke-width:4px;paint-order:stroke}
+.ill .dim.hl .l{stroke-width:2.2}
+.rows{container-type:inline-size}
+.f{display:grid;grid-template-columns:2.6em minmax(0,1fr) minmax(120px,160px);grid-template-areas:"sym lab in";gap:4px 12px;align-items:start;padding:10px 0;border-bottom:1px dashed rgba(220,200,255,.14)}
+.f:last-child{border-bottom:0}
+.f .sym{grid-area:sym;font:600 18px/44px Nunito,sans-serif;color:var(--lav2);white-space:nowrap}
+.f .sym sub{font-size:11px;font-style:normal}
+.f .lab{grid-area:lab;padding-top:10px;display:grid;gap:3px}
+.f label{font-size:15px;font-weight:600}.f small{color:var(--mute);font-size:13px;line-height:1.45}
+.f .in{grid-area:in;display:grid;grid-template-columns:minmax(0,1fr) 1.9em;align-items:center;gap:6px}
+.f .in.ck{grid-template-columns:auto;justify-content:start;min-height:44px}
+.f input[type=text]{width:100%;font:16px "IBM Plex Mono",monospace;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--ink);text-align:right;min-height:44px}
+.f input[type=text]:hover{border-color:var(--lav)}.f input[aria-invalid=true]{border-color:var(--err);background:rgba(255,111,156,.12)}.f small.err{color:#ffd1e0;font-weight:600}.f small.wrn{color:#fff8b8;font-weight:600}.f input.warned{border-color:var(--lemon)}
+.f .u{font-size:13px;color:var(--mute);align-self:center;line-height:1}
+.f select{width:100%;font:600 16px Nunito,sans-serif;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--ink)}
+.f input[type=checkbox]{width:24px;height:24px;accent-color:var(--pink)}
+@container (max-width:460px){.f{grid-template-columns:2.6em minmax(0,1fr);grid-template-areas:"sym lab" ". in"}.f .in{max-width:220px}}
+@media(max-width:700px){.gbody{grid-template-columns:minmax(0,1fr)}.ill{max-width:320px;width:100%;justify-self:center}}
+.sheethead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:18px}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="card geo">
+<div class="sheethead"><h2>Geometry</h2><button class="ghost" id="reset">Reset to defaults</button></div>
+<form class="sheet" id="form" autocomplete="off"></form>
+</div>
+</div></section>
+
+<style>
+.src{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(16px,2.5vw,32px);align-items:stretch}
+.conn{padding:clamp(18px,2.6vw,32px)}.conn h2{margin-bottom:16px}.cfig{display:flex;flex-direction:column}.cill{margin:0 0 12px;max-width:520px;width:100%}.cill svg{display:block;width:100%;height:auto;font-family:Nunito,sans-serif}.cill .dim{color:#dcc8ff}.cill .dim text{font-size:8.5px;font-style:normal;font-family:'IBM Plex Mono',monospace;font-weight:500;stroke-width:2.5px}.cill .dim .l{stroke-width:1}.cill .n.e{fill:rgb(129,255,190)}.cill .n.g{fill:#ffc57f}.cill .n{font-size:8px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px dashed rgba(220,200,255,.14);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right}.src td.num{white-space:normal}th{font-weight:600;color:var(--mute);font-size:13px}
+.src p{color:var(--mute);font-size:14px}
+.notes{columns:2 320px;column-gap:32px;padding-left:1.3em;margin:14px 0 0}.notes li{margin:0 0 12px;break-inside:avoid;color:var(--mute)}.notes li::marker{color:var(--pink);font-family:Fredoka;font-weight:600}
+.notes b{color:var(--ink)}
+footer{color:var(--mute);font-size:13.5px;text-align:center;padding:10px 16px 34px}
+@media(max-width:860px){.src{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap"><div class="card conn">
+<h2>SMA edge connector</h2>
+<div class="src">
+<div class="cfig">
+<div class="ill cill"><svg id="cv" viewBox="0 0 240 240" role="img" aria-label="SMA connector footprint and body, to scale"></svg></div>
+<p>Pad layout on B.Cu (outer face), where the centre pin is soldered. F.Cu (inner face) has only the two ground pads, at the same positions. The connector outline is drawn to scale from the same Amphenol drawing: square flange, neck, ¼-36 UNS-2A thread with a chamfered lip, and, translucent over the pads, the ground legs and centre pin that lie on the board (4.75 mm from the flange face).</p>
+</div>
+<div>
+<table>
+<thead><tr><th>Footprint feature</th><th style="text-align:right">Value</th></tr></thead>
+<tbody>
+<tr><td>Part</td><td class="n">Amphenol RF 132289</td></tr>
+<tr><td>Board thickness</td><td class="n num">1.57 mm (0.062″)</td></tr>
+<tr><td>Centre pad (outer face)</td><td class="n num">1.50 × 5.20 mm</td></tr>
+<tr><td>Ground pads (two on each face)</td><td class="n num">1.60 × 4.90 mm</td></tr>
+<tr><td>Centre-to-ground pad pitch</td><td class="n num">4.25 mm</td></tr>
+<tr><td>Ground-to-ground pad pitch</td><td class="n num">8.50 mm</td></tr>
+<tr><td>Centre pad setback from edge</td><td class="n num">0.30 mm</td></tr>
+<tr><td>Ground pad setback from edge</td><td class="n num">0.60 mm</td></tr>
+<tr><td>Flange / thread / body length</td><td class="n num">9.52 mm square / ¼-36 UNS / 12.70 mm</td></tr>
+</tbody></table>
+<p>Source: <a href="https://s3.us-west-2.amazonaws.com/catsy.582/132289.pdf">Amphenol drawing 132289.DWG, rev B (30 Nov 2011), “Recommended PCB layout”</a>. The drawing places the centre pad 0.30 mm from the board edge and the ground pads a further 0.30 mm in, with all pads ending on one line; hence the 0.60 mm ground-pad setback. KiCad’s own library footprint for this part (SMA_Amphenol_132289_EdgeMount) makes all pads 1.5 × 5.08 mm; this tool uses the manufacturer’s values instead.</p>
+</div>
+</div>
+</div></div></section>
+
+<style>
+.how{padding:clamp(18px,2.6vw,32px)}
+.how h3{margin:clamp(22px,2.6vw,30px) 0 12px}
+.how h2+h3{margin-top:8px}
+.how figure{margin:0 auto 18px;max-width:720px}
+.how figure svg{width:100%;height:auto;display:block}
+.cols{columns:2 340px;column-gap:clamp(20px,3vw,40px)}
+.cols>p,.cols li{break-inside:avoid}
+.how ul{margin:0;padding:0;list-style:none}
+.how ul li{padding-left:26px;position:relative;color:var(--mute);margin:0 0 12px}
+.how li b{color:var(--ink);font-weight:700}
+.how ul li::before{content:"";position:absolute;left:4px;top:.55em;width:10px;height:10px;border-radius:50%;background:var(--c,var(--pink))}
+.how p{margin:0 0 12px;color:var(--mute)}
+.how p b{color:var(--ink)}
+.gtw{max-width:760px;margin:4px auto 0}
+.gt td,.gt th{text-align:right;padding:7px 8px}
+.gt td:first-child,.gt th:first-child{text-align:left}
+.gt td.bad{color:var(--err)}.gt td.mid{color:var(--lemon)}.gt td.ok{color:var(--mint)}
+.live{background:var(--bg2);border-radius:14px;padding:12px 14px;color:var(--ink)!important}
+.cap{font-size:13.5px}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap"><div class="card how">
+<h2>How the fixture works</h2>
+<h3>Why the guard ring works</h3>
+<figure><svg viewBox="0 0 560 300" role="img" aria-label="Cross-section: field lines from the HI plate land straight on the LO electrode; the bent fringe lines at its edges land on the guard ring. Dimensions mark the sample thickness t and the distance u by which the guard ring and the HI counter electrode extend beyond the edge of the LO measuring electrode.">
+<defs>
+<linearGradient id="slab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c5a3ff" stop-opacity=".18"/><stop offset="1" stop-color="#ffb8d1" stop-opacity=".12"/></linearGradient>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9" fill="none" stroke="#fff352" stroke-width="1.6"/></marker>
+</defs>
+<rect x="70" y="92" width="420" height="114" rx="10" fill="url(#slab)"/>
+<rect x="56" y="70" width="448" height="20" rx="10" fill="#c5a3ff"/>
+<text x="280" y="85" text-anchor="middle" font-family="Fredoka" font-size="14" fill="#2a2338">HI counter electrode</text>
+<g fill="none" stroke="#ffb8d1" stroke-width="2.2" stroke-dasharray="6 6">
+<path d="M190 92V206"/><path d="M220 92V206"/><path d="M250 92V206"/><path d="M280 92V206"/><path d="M310 92V206"/><path d="M340 92V206"/><path d="M370 92V206"/>
+</g>
+<g fill="none" stroke="#c2ffdf" stroke-width="2.2" stroke-dasharray="6 6">
+<path d="M160 92C158 140 150 180 138 206"/><path d="M130 92C124 140 110 180 92 206"/><path d="M400 92C402 140 410 180 422 206"/><path d="M430 92C436 140 450 180 468 206"/>
+</g>
+<rect x="176" y="208" width="208" height="18" rx="9" fill="#ffb8d1"/>
+<rect x="70" y="208" width="98" height="18" rx="9" fill="#c2ffdf"/><rect x="392" y="208" width="98" height="18" rx="9" fill="#c2ffdf"/>
+<text x="280" y="221" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#2a2338">LO measuring electrode</text>
+<text x="119" y="221" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#2a2338">guard ring</text><text x="441" y="221" text-anchor="middle" font-family="Fredoka" font-size="13" fill="#2a2338">guard ring</text>
+<rect x="56" y="230" width="448" height="12" rx="6" fill="#6fccdb" opacity=".85"/>
+<text x="280" y="240" text-anchor="middle" font-family="Nunito" font-size="10.5" fill="#1d2a33">guard plane, outer face</text>
+<path d="M172 196V176M388 196V176" stroke="#fff352" stroke-width="1.6" stroke-dasharray="2 4"/>
+<text x="172" y="170" text-anchor="middle" font-family="Nunito" font-size="12" fill="#fff352" stroke="#4a4360" stroke-width="5" paint-order="stroke">gap centre</text><text x="388" y="170" text-anchor="middle" font-family="Nunito" font-size="12" fill="#fff352" stroke="#4a4360" stroke-width="5" paint-order="stroke">gap centre</text>
+<g stroke="#fff352" stroke-width="1.6" fill="none"><path d="M34 93V205" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M28 90H50M28 208H50" stroke-dasharray="2 3"/></g>
+<text x="20" y="154" text-anchor="middle" font-family="Fredoka" font-size="16" fill="#fff352">t</text>
+<g stroke="#fff352" stroke-width="1.6" fill="none"><path d="M386 262H488" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M384 230V270M490 226V270" stroke-dasharray="2 3"/></g>
+<text x="437" y="286" text-anchor="middle" font-family="Fredoka" font-size="16" fill="#fff352">u</text>
+<text x="372" y="286" text-anchor="end" font-family="Nunito" font-size="12" fill="#bdb6db">extension of guard ring and HI past LO edge</text>
+</svg></figure>
+<div class="cols"><ul>
+<li><b>Straight lines in the middle.</b> Over the measuring electrode (LO) the field is uniform, so the capacitance follows the parallel-plate formula C = ε₀εr·A/t, with t the sample thickness and A the effective electrode area (next bullets).</li>
+<li style="--c:var(--mint)"><b>Bent lines at the edge.</b> The fringe field ends on the guard ring instead. The guard ring is held at the potential of LO (the meter’s Low input is a virtual ground), so the field stays uniform up to the LO edge, and the fringe charge flows into the Guard terminal, which the meter does not measure.</li>
+<li style="--c:var(--lemon)"><b>Effective diameter d + B·g.</b> The measuring electrode (diameter d, or side a if square) is separated from the guard ring by a bare gap of width g. Field lines entering the gap divide between the two conductors along a line close to the gap centre, so the electrode’s effective edge lies B·g/2 beyond its copper edge, with B = 1 − (4t/πg)·ln cosh(πg/4t) ≈ 1 − πg/(8t) for g ≪ t (ASTM D257, App. X2). The effective area is π(d + B·g)²/4, or (a + B·g)² if square. Example: g = 0.5 mm, t = 5 mm gives B = 0.96; using d + g instead overstates the area by about πg²/(4td), under 0.1 % for d ≥ 50 mm.</li>
+<li style="--c:var(--cyan)"><b>Shielded from behind.</b> The solid guard plane on each board’s outer face screens the electrodes, so stray capacitance to hands and the bench goes to Guard instead of adding to the measured value.</li>
+</ul></div>
+<h3>How wide the guard must be</h3>
+<div class="cols">
+<p>The relevant width is <b>u</b>: the distance by which <b>both</b> the guard ring and the counter electrode (HI) extend beyond the measuring electrode’s edge (the smaller of the two). If u is too small, the field near the measuring electrode’s edge bows outward and the capacitance reads low by about 91 % · t/(d + g) · e<sup>−2.9·u/t</sup> (a fit to an axisymmetric finite-volume simulation of this fixture with an air sample, accurate to about ±20 %). The error thus falls about 18-fold for each additional t of u.</p>
+<p><b>Rule of thumb:</b> with the measuring electrode at least 4 t across, u ≥ 1.2 t keeps the error within the 1 % budget, u ≥ 1.5 t under 0.35 %, and u ≥ 2 t under 0.1 %.</p>
+<p>The decay rate matches the literature: Maxwell’s guard-ring analysis (<i>Treatise</i>, Art. 201) and Heerens (1986) both give an edge error proportional to e<sup>−π·u/t</sup>, close to the simulated e<sup>−2.9·u/t</sup>. ASTM D257 is more conservative: the unguarded electrode should extend at least 2 t beyond the guard ring’s inner edge, and the measuring electrode should be at least 4 t across. If instead the counter electrode extends beyond the guard ring’s outer edge by much more than t, the error changes sign and the capacitance reads high.</p>
+<p class="live" id="guardLive"></p>
+</div>
+<div class="gtw">
+<table class="gt">
+<thead><tr><th>u / t</th><th>t = 5 mm</th><th>t = 10 mm</th><th>t = 15 mm</th></tr></thead>
+<tbody>
+<tr><td>0.5</td><td class="bad">−1.9 %</td><td class="bad">−3.9 %</td><td class="bad">−6.0 %</td></tr>
+<tr><td>1</td><td class="ok">−0.46 %</td><td class="ok">−0.94 %</td><td class="bad">−1.5 %</td></tr>
+<tr><td>1.5</td><td class="ok">−0.10 %</td><td class="ok">−0.21 %</td><td class="ok">−0.34 %</td></tr>
+<tr><td>2</td><td class="ok">−0.02 %</td><td class="ok">−0.05 %</td><td class="ok">−0.08 %</td></tr>
+<tr><td>3</td><td class="ok">&lt; 0.01 %</td><td class="ok">&lt; 0.01 %</td><td class="ok">&lt; 0.01 %</td></tr>
+</tbody></table>
+<p class="cap">Capacitance error (negative = reads low) versus u/t and sample thickness t, for d = 50 mm, g = 0.5 mm and an air sample, from an axisymmetric finite-volume simulation of this fixture (FR-4 boards, outer-face guard planes, guard border on the HI board). The error scales with t/(d + g), so at the same u/t a 100 mm electrode roughly halves it. Air is the worst case; a dielectric sample (εr &gt; 1) lowers the error.</p>
+</div>
+<h3>Build and use</h3>
+<ol class="notes">
+<li>Open each <span class="num">.kicad_pcb</span> in KiCad 7, 8 or 9 and press <b>B</b> (Fill All Zones). The files store only the zone outlines; KiCad computes the filled copper. Both boards pass DRC with the included project rules.</li>
+<li>Connect the HI board to the meter’s <b>High</b> side and the LO board to its <b>Low</b> side. On a five-terminal meter, join <b>Hcur</b> and <b>Hpot</b> for the HI board and <b>Lcur</b> and <b>Lpot</b> for the LO board, as close to the boards as practical. At these impedances (megohms) the cable resistance is negligible, so the two-wire join costs no accuracy. The coax shields, connector bodies and all guard copper connect to <b>Guard</b>.</li>
+<li>Solder the connector with its centre pin on the outer face (B.Cu). A trace on the outer face carries the signal to a via at the electrode’s centre, so the guard copper on the inner face stays unbroken.</li>
+<li>The inner faces have no solder mask, so the sample rests directly on the metal. Order an ENIG finish: it is flat (unlike HASL) and does not tarnish. Either order the electrode via filled and capped (IPC-4761 Type VII: filled, planarised and plated over) or leave it open; do not let solder fill it, as that leaves a bump under the sample.</li>
+<li>Clamp the boards with nylon screws through the corner holes. A 1.57 mm board bends under clamping; back each board with a rigid plate so it stays flat.</li>
+<li>The capacitance estimate uses the effective size d + B·g with the gap factor B from ASTM D257 (Appendix X2), evaluated at the estimate thickness t. Dielectric test standards (ASTM D150, IEC 62631-2-1) use circular electrodes because their edge has no corners and the gap correction is well defined.</li>
+<li>Both boards have the same outline, holes, connector position and outer face; only the inner-face copper differs, so they can be ordered as one panel.</li>
+</ol>
+</div></div></section>
+<footer>Colours: <a href="https://witchhazel.thea.codes/">Witch Hazel</a> by Thea Flowers (Apache-2.0), including its KiCad board theme for the previews.</footer>
+

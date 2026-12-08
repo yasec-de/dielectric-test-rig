@@ -1,0 +1,454 @@
+<script>
+/*GEN*/
+</script>
+<script>
+{
+const P0 = GEN.DEF, SMA = GEN.SMA, f = GEN.f;
+// symbol helpers: italic main letter with optional subscript
+const SY = (m, s) => `<i>${m}</i>${s ? `<sub>${s}</sub>` : ''}`;
+const FIELDS = [
+  ['board', 'Board dimensions', [
+    ['L', SY('L'), 'Board size', 'mm', 20, 300, 0.5, 'Side of each square board. The guard ring width w follows from it.'],
+    ['tb', SY('t', 'b'), 'Board thickness', 'mm', 0.4, 6, 0.01, 'FR-4 thickness. Sets the electrode-to-guard-plane capacitances and the KiCad board thickness; the guard-width error barely depends on it. The SMA connector needs 1.57 mm.'],
+    ['rc', SY('r'), 'Corner radius', 'mm', 0, 20, 0.1, 'Radius of the rounded board corners.']]],
+  ['lo', 'Measuring board (LO)', [
+    ['shape', '', 'Electrode shape', 'choice', [['circle', 'Circle'], ['square', 'Square']], 'Circle is the form used by ASTM D150 and IEC 62631-2-1.'],
+    ['a', SY('d'), 'Electrode diameter (side, if square)', 'mm', 5, 200, 0.5, 'Measuring electrode on the inner face; connects to the meter’s Low terminal.'],
+    ['g', SY('g'), 'Guard gap', 'mm', 0.2, 5, 0.05, 'Copper-free gap between the measuring electrode and the guard ring.'],
+    ['w', SY('w'), 'Guard ring width', 'calc', '(L − d − 2g)/2, set by the board size. Together with the HI guard border it sets the reach u (see “How wide the guard must be”).']]],
+  ['hi', 'Counter board (HI)', [
+    ['m', SY('m'), 'Guard border width', 'mm', 6, 50, 0.5, 'Guard copper around the edge of the inner face; it holds the connector. The counter electrode fills the rest.'],
+    ['gh', SY('g', 'h'), 'Gap to guard border', 'mm', 0.2, 5, 0.05, 'Copper-free gap between the counter electrode and the guard border.']]],
+  ['sample', 'Sample', [
+    ['tmax', SY('t', 'max'), 'Thickest sample thickness', 'mm', 0.1, 50, 0.5, 'Used for the guard-width and electrode-size checks.'],
+    ['t', SY('t'), 'Sample thickness for estimate', 'mm', 0.05, 50, 0.5, 'Used for the capacitance readouts and the gap factor B.'],
+    ['er', SY('ε', 'r'), 'Relative permittivity for estimate', '', 1, 100, 0.1, 'Epoxy is about 3.5–4.5.'],
+    ['target', '', 'Guard-width error target', '%', 0.05, 10, 0.05, 'Allowed capacitance error from the finite guard width, at the thickest sample.']]],
+  ['cu', 'Copper and vias', [
+    ['e', SY('e'), 'Copper to board edge', 'mm', 0.25, 3, 0.05, ''],
+    ['viaPitch', SY('p'), 'Stitching via pitch', 'mm', 2, 20, 0.5, 'Spacing of the vias that tie the inner-face guard copper to the outer guard plane.'],
+    ['viaD', SY('D', 'v'), 'Via pad diameter', 'mm', 0.5, 2, 0.05, ''],
+    ['viaDrill', SY('d', 'v'), 'Via drill diameter', 'mm', 0.2, 1.2, 0.05, ''],
+    ['trW', SY('w', 't'), 'Signal trace width', 'mm', 0.15, 2, 0.05, 'Outer-face trace from the SMA centre pad to the electrode via.'],
+    ['trClr', SY('c', 't'), 'Trace clearance in guard plane', 'mm', 0.2, 3, 0.05, 'Copper-free gap around the signal trace and electrode via in the outer guard plane.']]],
+  ['holes', 'Mounting holes', [
+    ['holes', '', 'Corner holes', 'bool'],
+    ['holeD', SY('D', 'h'), 'Hole diameter', 'mm', 2, 6, 0.1, '3.2 mm for M3 nylon screws.'],
+    ['holeIn', SY('i', 'h'), 'Inset from edges', 'mm', 2, 20, 0.5, 'Distance from each board edge to the hole centre.']]]
+];
+let P = { ...P0 };
+try { const s = JSON.parse(localStorage.getItem('grfix') || 'null'); if (s) for (const k in P0) if (k in s && typeof s[k] === typeof P0[k]) P[k] = s[k]; } catch (e) {}
+let board = 'LO', showF = true, showB = true, dl = null;
+let view = null, PV = null; // preview viewport: null = fit; else {cx, cy, s} with s in mm per screen pixel
+const $ = id => document.getElementById(id);
+
+const form = $('form');
+const row = ([k, sym, label, u, mn, mx, st, hint]) => {
+  const lab = (extra = '') => `<div class="lab"><label for="i_${k}">${label}</label>${extra}</div>`;
+  const symc = `<span class="sym" id="s_${k}" aria-hidden="true">${sym}</span>`;
+  if (u === 'calc') return `<div class="f" data-row="${k}">${symc}<div class="lab"><span class="lbl">${label}</span><small>${mn}</small></div><span class="in calc"><output id="v_${k}"></output><span class="u">mm</span></span></div>`;
+  if (u === 'bool') return `<div class="f" data-row="${k}">${symc}${lab()}<span class="in ck"><input type="checkbox" id="i_${k}" data-k="${k}"></span></div>`;
+  if (u === 'choice') return `<div class="f" data-row="${k}">${symc}${lab(mx ? `<small>${mx}</small>` : '')}<span class="in"><select id="i_${k}" data-k="${k}">${mn.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></span></div>`;
+  return `<div class="f" data-row="${k}">${symc}${lab(`<small class="err" id="x_${k}" hidden></small><small class="wrn" id="w_${k}" hidden></small>${hint ? `<small>${hint}</small>` : ''}`)}<span class="in"><input type="text" id="i_${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-u="${u}" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="x_${k}"><span class="u">${u}</span></span></div>`;
+};
+form.innerHTML = FIELDS.map(([id, title, fs]) => `<fieldset><legend>${title}</legend><div class="gbody"><div class="ill" id="ill_${id}" aria-hidden="true"></div><div class="rows">${fs.map(row).join('')}</div></div></fieldset>`).join('');
+// highlight the matching dimension in the illustration while a field is focused
+let focusK = null;
+form.addEventListener('focusin', e => { focusK = e.target.dataset && e.target.dataset.k || null; hl(); });
+form.addEventListener('focusout', () => { focusK = null; hl(); });
+function hl() { for (const el of form.querySelectorAll('.ill [data-k]')) el.classList.toggle('hl', el.dataset.k === focusK); }
+const fill = () => { for (const el of form.querySelectorAll('[data-k]')) { const k = el.dataset.k; if (el.type === 'checkbox') el.checked = P[k]; else el.value = P[k]; } };
+fill();
+// Free-text numeric fields: never rewritten or blocked; invalid entries are flagged and the last valid value stays in use.
+const bad = new Map();
+const NUM = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)(e[+-]?\d+)?$/i;
+function validate(el) {
+  const k = el.dataset.k, u0 = el.dataset.u, s = el.value.trim().replace(u0 ? new RegExp('\\s*' + u0.replace('%', '\\%') + '$', 'i') : /$^/, ''), mn = +el.dataset.min, mx = +el.dataset.max, u = el.dataset.u;
+  let msg = '';
+  if (!s) msg = 'Enter a value.';
+  else if (!NUM.test(s)) msg = 'Not a number.';
+  else {
+    const v = parseFloat(s.replace(',', '.'));
+    if (v < mn || v > mx) msg = `Must be between ${mn} and ${mx}${u ? ' ' + u : ''}.`;
+    else P[k] = v;
+  }
+  const x = $('x_' + k);
+  if (msg) { bad.set(k, msg); el.setAttribute('aria-invalid', 'true'); x.textContent = msg; x.hidden = false; }
+  else { bad.delete(k); el.removeAttribute('aria-invalid'); x.textContent = ''; x.hidden = true; }
+}
+form.addEventListener('input', ev => {
+  const el = ev.target, k = el.dataset.k; if (!k) return;
+  if (el.type === 'checkbox') P[k] = el.checked;
+  else if (el.tagName === 'SELECT') P[k] = el.value;
+  else validate(el);
+  try { localStorage.setItem('grfix', JSON.stringify(P)); } catch (e) {}
+  render();
+});
+form.addEventListener('submit', e => e.preventDefault());
+$('reset').addEventListener('click', () => { P = { ...P0 }; try { localStorage.removeItem('grfix'); } catch (e) {} fill(); for (const el of form.querySelectorAll('input[type=text]')) validate(el); render(); });
+
+const tog = (a, b, on) => { $(a).setAttribute('aria-pressed', on); $(b).setAttribute('aria-pressed', !on); };
+$('bLO').onclick = () => { board = 'LO'; tog('bLO', 'bHI', true); draw(); };
+$('bHI').onclick = () => { board = 'HI'; tog('bLO', 'bHI', false); draw(); };
+const press = (id, on) => $(id).setAttribute('aria-pressed', on);
+$('lF').onclick = () => { showF = !showF; if (!showF && !showB) { showB = true; press('lB', true); } press('lF', showF); draw(); };
+$('lB').onclick = () => { showB = !showB; if (!showF && !showB) { showF = true; press('lF', true); } press('lB', showB); draw(); };
+
+const R = (x0, y0, x1, y1, fill, extra = '') => `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${fill}" ${extra}/>`;
+const C = (x, y, r, fill, extra = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${extra}/>`;
+
+const LC = { F: 'rgb(226,114,153)', B: 'rgb(111,204,219)', op: 0.66, edge: 'rgb(129,255,190)', via: 'rgb(227,209,46)', hole: '#131218', fab: 'rgb(113,103,153)' };
+const rectP = (x0, y0, x1, y1) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
+const rrP = (x0, y0, x1, y1, r) => r > 0.001 ? `M${x0 + r} ${y0}H${x1 - r}A${r} ${r} 0 0 1 ${x1} ${y0 + r}V${y1 - r}A${r} ${r} 0 0 1 ${x1 - r} ${y1}H${x0 + r}A${r} ${r} 0 0 1 ${x0} ${y1 - r}V${y0 + r}A${r} ${r} 0 0 1 ${x0 + r} ${y0}Z` : rectP(x0, y0, x1, y1);
+const circP = (x, y, r) => `M${x + r} ${y}A${r} ${r} 0 1 0 ${x - r} ${y}A${r} ${r} 0 1 0 ${x + r} ${y}Z`;
+function draw() {
+  const svg = $('pv'), G = GEN.geom(P, board), L = G.L, S = SMA, el = G.elec;
+  const narrow = svg.clientWidth && svg.clientWidth < 520;
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 480;
+  const s0 = L / 120, cb = [G.ox - 8 * s0, G.oy - 11 * s0, L + 16 * s0, L + 11 * s0 + S.body + 3 * s0];
+  const TOP = 60; // screen pixels kept clear for the zoom buttons in the fitted view
+  const fitS = Math.max(cb[2] / W, cb[3] / Math.max(1, H - TOP));
+  const v = view || { cx: cb[0] + cb[2] / 2, cy: cb[1] + cb[3] / 2 - TOP / 2 * fitS, s: fitS };
+  PV = { v, W, H, fitS };
+  const vb = [v.cx - W * v.s / 2, v.cy - H * v.s / 2, W * v.s, H * v.s];
+  const z = fitS / v.s; // magnification relative to the fitted view
+  svg.setAttribute('viewBox', vb.join(' '));
+  const u = vb[2] / 120, fs = (narrow ? 4.4 : 3.2) * u, sw = vb[2] / 700;
+  // F.Cu copper
+  const fClr = Math.max(G.gap, 0.25), bClr = Math.max(P.trClr, 0.25);
+  const holeCut = c => G.holes.map(h => circP(h.x, h.y, P.holeD / 2 + c)).join('');
+  const e = P.e, x0 = G.ox + e, y0 = G.oy + e, x1 = G.ox + L - e, y1 = G.bot - e;
+  const elecCut = el.circ ? circP(G.cx, G.cy, el.r + G.gap) : rectP(el.x0 - G.gap, el.y0 - G.gap, el.x1 + G.gap, el.y1 + G.gap);
+  const elecP = el.circ ? circP(G.cx, G.cy, el.r) : rectP(el.x0, el.y0, el.x1, el.y1);
+  const gpads = side => [-1, 1].map(sx => rectP(G.cx + sx * S.pitch - S.gW / 2, G.bot - S.depth, G.cx + sx * S.pitch + S.gW / 2, G.bot - S.gEdge)).join('');
+  // thermal reliefs on the ground pads: 0.5 mm gap cut from the zone, 0.5 mm spokes left, right and inward
+  // (no spoke toward the board edge, where the zone has no copper), as KiCad fills them
+  const TG = 0.5, TS = 0.5, gy0 = G.bot - S.depth, gy1 = G.bot - S.gEdge, gym = (gy0 + gy1) / 2;
+  const thermCut = () => [-1, 1].map(sx => { const px = G.cx + sx * S.pitch; return rectP(px - S.gW / 2 - TG, gy0 - TG, px + S.gW / 2 + TG, Math.min(gy1 + TG, y1)); }).join('');
+  const spokes = () => [-1, 1].map(sx => { const px = G.cx + sx * S.pitch;
+    return rectP(px - S.gW / 2 - TG, gym - TS / 2, px - S.gW / 2, gym + TS / 2) + rectP(px + S.gW / 2, gym - TS / 2, px + S.gW / 2 + TG, gym + TS / 2) + rectP(px - TS / 2, gy0 - TG, px + TS / 2, gy0); }).join('');
+  const zr = Math.max(0, P.rc - e);
+  const Fg = `<g opacity="${LC.op}" fill="${LC.F}"><path fill-rule="evenodd" d="${rrP(x0, y0, x1, y1, zr)}${elecCut}${holeCut(fClr)}${thermCut()}"/><path d="${elecP}"/><path d="${gpads('F')}${spokes()}"/></g>`;
+  // B.Cu copper: guard plane with a notch for the signal trace, pad and via
+  const pw = S.cW / 2 + bClr, padTop = G.bot - S.cEdge - S.cL - bClr, cw = P.trW / 2 + bClr, rv = P.viaD / 2 + bClr;
+  const h = rv > cw ? Math.sqrt(rv * rv - cw * cw) : 0;
+  const top = rv > cw ? `V${G.cy + h}A${rv} ${rv} 0 1 0 ${G.cx - cw} ${G.cy + h}` : `V${G.cy - rv}H${G.cx - cw}`;
+  const cr = (x, y) => zr > 0.001 ? `A${zr} ${zr} 0 0 1 ${x} ${y}` : `L${x} ${y}`;
+  const notch = `M${x0 + zr} ${y0}H${x1 - zr}${cr(x1, y0 + zr)}V${y1 - zr}${cr(x1 - zr, y1)}H${G.cx + pw}V${padTop}H${G.cx + cw}${top}V${padTop}H${G.cx - pw}V${y1}H${x0 + zr}${cr(x0, y1 - zr)}V${y0 + zr}${cr(x0 + zr, y0)}Z`;
+  const Bg = `<g opacity="${LC.op}" fill="${LC.B}"><path fill-rule="evenodd" d="${notch}${holeCut(bClr)}${thermCut()}"/><path d="${rectP(G.cx - P.trW / 2, G.cy, G.cx + P.trW / 2, G.padY)}${circP(G.cx, G.cy, P.viaD / 2)}${rectP(G.cx - S.cW / 2, G.bot - S.cEdge - S.cL, G.cx + S.cW / 2, G.bot - S.cEdge)}${gpads('B')}${spokes()}"/></g>`;
+  const o = [];
+  const cpad = rectP(G.cx - S.cW / 2, G.bot - S.cEdge - S.cL, G.cx + S.cW / 2, G.bot - S.cEdge);
+  const Bm = `<path d="${gpads('B')}${cpad}" fill="rgba(78,129,137,.8)"/>`, Fm = `<path d="${gpads('F')}" fill="rgb(137,78,99)" opacity=".8"/>`;
+  const layers = [showB && Bg, showB && Bm, showF && Fg, showF && Fm];
+  o.push(...layers.filter(Boolean));
+  const padOut = (showF ? gpads('F') : '') + (showB ? gpads('B') + rectP(G.cx - S.cW / 2, G.bot - S.cEdge - S.cL, G.cx + S.cW / 2, G.bot - S.cEdge) : '');
+  if (padOut) o.push(`<path d="${padOut}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="${sw}"/>`);
+  for (const v of [...G.vias, { x: G.cx, y: G.cy }]) o.push(`<circle cx="${v.x}" cy="${v.y}" r="${P.viaD / 2}" fill="${LC.via}"/><circle cx="${v.x}" cy="${v.y}" r="${P.viaDrill / 2}" fill="${LC.hole}"/>`);
+  for (const hh of G.holes) o.push(`<circle cx="${hh.x}" cy="${hh.y}" r="${P.holeD / 2}" fill="${LC.hole}" stroke="${LC.edge}" stroke-width="${sw}"/>`);
+  o.push(`<path d="${rrP(G.ox, G.oy, G.ox + L, G.bot, P.rc)}" fill="none" stroke="${LC.edge}" stroke-width="${sw * 1.5}"/>`);
+  const dash = `fill="none" stroke="${LC.fab}" stroke-width="${sw * 1.5}" stroke-dasharray="${3 * sw} ${3 * sw}"`;
+  o.push(`<path d="${rectP(G.cx - S.flange / 2, G.bot, G.cx + S.flange / 2, G.bot + S.flangeT)}${rectP(G.cx - S.thread / 2, G.bot + S.flangeT, G.cx + S.thread / 2, G.bot + S.body)}" ${dash}/>`);
+  const body = o.join('');
+  const mx = x => x;
+  const T = (x, y, t, size = fs, anchor = 'middle') => `<text x="${mx(x)}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="#f8f8f2" stroke="#131218" stroke-width="${size * 0.22}" paint-order="stroke" font-family="Nunito,sans-serif" font-weight="500">${t}</text>`;
+  const lead = (xa, ya, xb, yb) => `<line x1="${mx(xa)}" y1="${ya}" x2="${mx(xb)}" y2="${yb}" stroke="#fff352" stroke-width="${sw * 1.2}"/><circle cx="${mx(xb)}" cy="${yb}" r="${sw * 2.5}" fill="#fff352"/>`;
+  const lab = [];
+  if (z < 2.5) {
+    const big = Math.min(fs * 1.15, G.es / (narrow ? 9 : 13));
+    if (showF) {
+      lab.push(T(G.cx, G.cy - big * 1.2, G.lo ? 'Measuring electrode' : 'Counter electrode', big));
+      lab.push(T(G.cx, G.cy + big * 0.3, `${G.lo ? 'LO' : 'HI'} · ${el.circ ? 'Ø' : ''}${f(G.es)} mm`, big * 0.85));
+      const band = G.lo ? (el.circ ? (L - G.es) / 4 : ((L - G.es) / 2 - G.gap) / 2) : P.m / 2;
+      lab.push(T(G.cx, G.oy + band + fs * 0.35, G.lo ? 'Guard ring' : 'Guard border', Math.min(fs, band * 0.9)));
+    } else if (showB) {
+      lab.push(T(G.cx, G.oy + L * 0.25, 'Guard plane', fs * 1.1));
+    }
+    lab.push(T(G.cx + S.flange / 2 + 2 * u, G.bot + S.body * 0.6, 'J1 · SMA', fs, 'start'));
+    const dimY = G.oy - 4 * s0, tk = 1.5 * u;
+    lab.push(`<g stroke="#dcc8ff" stroke-width="${sw}"><line x1="${G.ox}" y1="${dimY}" x2="${G.ox + L}" y2="${dimY}"/><line x1="${G.ox}" y1="${dimY - tk}" x2="${G.ox}" y2="${dimY + tk}"/><line x1="${G.ox + L}" y1="${dimY - tk}" x2="${G.ox + L}" y2="${dimY + tk}"/></g>`);
+    lab.push(T(G.cx, dimY - 1.6 * u, `${f(L)} mm`));
+  } else {
+    // zoomed in: annotate the clearances that matter at this scale
+    if (showF) {
+      const d = Math.SQRT1_2, gx = el.circ ? G.cx + (el.r + G.gap / 2) * d : el.x1 + G.gap / 2,
+        gy = el.circ ? G.cy - (el.r + G.gap / 2) * d : (el.y0 + el.y1) / 2;
+      for (const [x, y] of [[gx, gy], [2 * G.cx - gx, gy]]) {
+        const sx = x >= G.cx ? 1 : -1;
+        lab.push(lead(x + sx * 13 * u, y - 14 * u, x, y));
+        lab.push(T(x + sx * 14 * u, y - 17 * u, `${f(G.gap)} mm gap`, fs, sx > 0 ? 'start' : 'end'));
+      }
+    }
+    if (showB) {
+      const yy = Math.max(G.cy + rv + 1, G.bot - 10);
+      lab.push(lead(G.cx + 27 * u, yy - 13 * u, G.cx + P.trW / 2 + bClr / 2, yy));
+      lab.push(T(G.cx + 29 * u, yy - 16 * u, `${f(P.trClr)} mm clearance`, fs, 'start'));
+    }
+    lab.push(T(G.cx, G.bot + S.flangeT + 1.6, 'connector body', fs));
+  }
+  svg.innerHTML = body + lab.join('');
+}
+
+function drawConn() {
+  // Plan view of the outer face (B.Cu) at the board edge, to scale, from Amphenol drawing 132289 rev B,
+  // in the same style as the geometry illustrations (240 x 240 frame). Datum B (flange back face) is the board edge.
+  const S = SMA, s = 8.8, ox = 109.4, oy = 105.1;
+  const X = x => +(ox + x * s).toFixed(2), Y = y => +(oy + y * s).toFixed(2);
+  const C = { fr4: '#2f2a40', B: 'rgb(111,204,219)', edge: 'rgb(129,255,190)', gold: '#cfae6d', goldD: '#8a6d36', leg: '#ffc57f' };
+  const aL = (x, y) => `M${x} ${y}l5 -2.5v5Z`, aR = (x, y) => `M${x} ${y}l-5 -2.5v5Z`, aU = (x, y) => `M${x} ${y}l-2.5 5h5Z`, aD = (x, y) => `M${x} ${y}l-2.5 -5h5Z`;
+  const num = (x, y, t, a = 'middle') => `<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
+  const ext = d => `<path class="x" d="${d}"/>`;
+  const H = (x1, x2, y, t, ex) => `<g class="dim">${ext(ex || '')}<path class="l" d="M${x1} ${y}H${x2}M${x1} ${y - 4}V${y + 4}M${x2} ${y - 4}V${y + 4}"/><path class="a" d="${aL(x1, y)}${aR(x2, y)}"/>${num((x1 + x2) / 2, y - 5, t)}</g>`;
+  const Hs = (x1, x2, y, t, ex) => `<g class="dim">${ext(ex || '')}<path class="l" d="M${x1 - 10} ${y}H${x1}M${x2} ${y}H${x2 + 10}M${x1} ${y - 4}V${y + 4}M${x2} ${y - 4}V${y + 4}"/><path class="a" d="${aR(x1, y)}${aL(x2, y)}"/>${num((x1 + x2) / 2, y - 6, t)}</g>`;
+  const V = (y1, y2, x, t, ex, a = 'start') => `<g class="dim">${ext(ex || '')}<path class="l" d="M${x} ${y1}V${y2}M${x - 4} ${y1}H${x + 4}M${x - 4} ${y2}H${x + 4}"/><path class="a" d="${aU(x, y1)}${aD(x, y2)}"/>${num(a === 'start' ? x + 5 : x - 5, (y1 + y2) / 2 + 3, t, a)}</g>`;
+  const note = (x, y, t, a = 'middle', cls = '') => `<text class="n ${cls}" x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
+  const rect = (x0, y0, x1, y1, attrs) => `<rect x="${X(x0)}" y="${Y(y0)}" width="${+((x1 - x0) * s).toFixed(2)}" height="${+((y1 - y0) * s).toFixed(2)}" ${attrs}/>`;
+  const o = [];
+  // board (y < 0) and its edge
+  o.push(`<rect x="0" y="0" width="240" height="${Y(0)}" fill="${C.fr4}"/>`);
+  o.push(rect(-S.cW / 2, -S.cEdge - S.cL, S.cW / 2, -S.cEdge, `fill="${C.B}" opacity=".85"`));
+  for (const x of [-S.pitch, S.pitch]) o.push(rect(x - S.gW / 2, -S.depth, x + S.gW / 2, -S.gEdge, `fill="${C.B}" opacity=".85"`));
+  // ground legs (1.02 wide) and centre pin lying on the pads, 4.75 from datum B
+  const leg = 1.02, pin = 1.0, reachB = 4.75, onB = `fill="rgba(255,197,127,.4)" stroke="${C.leg}" stroke-width="1"`;
+  for (const x of [-S.pitch, S.pitch]) o.push(rect(x - leg / 2, -reachB, x + leg / 2, 0, onB));
+  o.push(rect(-pin / 2, -reachB, pin / 2, 0, `rx="${pin / 2 * s}" ${onB}`));
+  // body: flange, neck, 1/4-36 UNS-2A thread, chamfered lip
+  const fl = S.flange / 2, ft = S.flangeT, neckR = 2.67, neckEnd = ft + 1.40, end = S.body, thEnd = end - 0.85;
+  const maj = 6.35 / 2, minr = 2.79, p = 25.4 / 36, body = `fill="${C.gold}" stroke="${C.goldD}" stroke-width="1"`;
+  o.push(rect(-fl, 0, fl, ft, body), rect(-neckR, ft, neckR, neckEnd, body));
+  { const n = Math.floor((thEnd - neckEnd) / p), L = [], R = [];
+    for (let i = 0; i <= n; i++) { const y = neckEnd + i * p; L.push(`${X(-minr)} ${Y(y)}`, `${X(-maj)} ${Y(y + p / 2)}`); R.push(`${X(minr)} ${Y(y + p / 2)}`, `${X(maj)} ${Y(y + p)}`); }
+    const yE = neckEnd + (n + 1) * p;
+    o.push(`<path d="M${X(-neckR)} ${Y(neckEnd)}L${L.join('L')}L${X(-minr)} ${Y(yE)}L${X(minr)} ${Y(yE)}L${R.reverse().join('L')}L${X(minr)} ${Y(neckEnd)}L${X(neckR)} ${Y(neckEnd)}Z" ${body} stroke-linejoin="round"/>`);
+    const cl = []; for (let i = 0; i < n; i++) { const y = neckEnd + i * p + p / 2; cl.push(`M${X(-maj + .05)} ${Y(y)}L${X(maj - .05)} ${Y(y + p / 2)}`); }
+    o.push(`<path d="${cl.join('')}" stroke="${C.goldD}" stroke-width="1" fill="none"/>`);
+    const ch = 0.3; o.push(`<path d="M${X(-neckR)} ${Y(yE)}H${X(neckR)}V${Y(end - ch)}L${X(neckR - ch)} ${Y(end)}H${X(-neckR + ch)}L${X(-neckR)} ${Y(end - ch)}Z" ${body}/>`); }
+  o.push(`<path d="M${X(0)} ${Y(-6)}V${Y(end + .6)}" stroke="#dcc8ff" stroke-width=".8" stroke-dasharray="6 2 1 2" opacity=".6"/>`);
+  o.push(`<path d="M0 ${Y(0)}H240" stroke="${C.edge}" stroke-width="1.5"/>`);
+  // dimensions in mm
+  const padTop = Y(-S.depth), cTop = Y(-S.cEdge - S.cL);
+  o.push(H(X(-S.pitch), X(0), Y(-6.8), '4.25', `M${X(-S.pitch)} ${padTop}V${Y(-6.8) - 5}M${X(0)} ${cTop}V${Y(-6.8) - 5}`));
+  o.push(H(X(0), X(S.pitch), Y(-6.8), '4.25', `M${X(S.pitch)} ${padTop}V${Y(-6.8) - 5}`));
+  o.push(Hs(X(-S.cW / 2), X(S.cW / 2), Y(-9.2), '1.50', `M${X(-S.cW / 2)} ${cTop}V${Y(-9.2) - 5}M${X(S.cW / 2)} ${cTop}V${Y(-9.2) - 5}`));
+  o.push(Hs(X(S.pitch - S.gW / 2), X(S.pitch + S.gW / 2), Y(-9.2), '1.60', `M${X(S.pitch - S.gW / 2)} ${padTop}V${Y(-9.2) - 5}M${X(S.pitch + S.gW / 2)} ${padTop}V${Y(-9.2) - 5}`));
+  o.push(V(Y(-reachB), Y(0), X(-6.6), '4.75', `M${X(-S.pitch - leg / 2)} ${Y(-reachB)}H${X(-6.6) - 5}`, 'end'));
+  o.push(V(Y(0), Y(ft), X(6.3), '1.65', `M${X(fl)} ${Y(ft)}H${X(6.3) + 5}`));
+  o.push(V(Y(neckEnd), Y(end), X(6.3), '9.65', `M${X(maj)} ${Y(neckEnd)}H${X(6.3) + 5}M${X(neckR)} ${Y(end)}H${X(6.3) + 5}`));
+  o.push(V(Y(0), Y(end), X(10.2), '12.70', `M${X(6.3) + 5} ${Y(end)}H${X(10.2) + 5}M${X(fl)} ${Y(0)}H${X(10.2) + 5}`));
+  // pad lengths inside the pads
+  const vt = (x, y, t) => `<text class="n d" transform="translate(${x} ${y}) rotate(-90)" text-anchor="middle" dominant-baseline="central">${t}</text>`;
+  o.push(vt(X(0), Y(-S.cEdge - S.cL / 2 - 0.5), '5.20'), vt(X(-S.pitch), Y(-S.gEdge - S.gL / 2 - 0.5), '4.90'), vt(X(S.pitch), Y(-S.gEdge - S.gL / 2 - 0.5), '4.90'));
+  // labels
+  o.push(note(236, Y(0) - 4, 'board edge (datum B)', 'end', 'e'));
+  o.push(note(X(5.15), Y(-3.4), 'legs and', 'start', 'g'), note(X(5.15), Y(-3.4) + 10, 'centre pin', 'start', 'g'));
+  o.push(note(X(-fl) - 4, Y(ft / 2) + 4, 'flange', 'end'));
+  o.push(note(X(-maj) - 5, Y(7.4), '¼-36 UNS-2A', 'end'), note(X(-maj) - 5, Y(7.4) + 10, 'thread', 'end'));
+  $('cv').innerHTML = o.join('');
+}
+
+// Geometry illustrations (schematic, not to scale), all 240 x 240 with square boards.
+// Each dimension is a <g class="dim" data-k="field">: dimension line, arrowheads, end ticks and extension lines.
+const ILL = (() => {
+  const sy = (m, s) => `<tspan font-style="italic">${m}</tspan>${s ? `<tspan font-size="10" dy="3" font-style="normal">${s}</tspan>` : ''}`;
+  const T = (x, y, m, s, a = 'middle') => `<text x="${x}" y="${y}" text-anchor="${a}">${sy(m, s)}</text>`;
+  const aL = (x, y) => `M${x} ${y}l7 -3.5v7Z`, aR = (x, y) => `M${x} ${y}l-7 -3.5v7Z`;
+  const aU = (x, y) => `M${x} ${y}l-3.5 7h7Z`, aD = (x, y) => `M${x} ${y}l-3.5 -7h7Z`;
+  const g = (k, body) => `<g class="dim" data-k="${k}">${body}</g>`;
+  const X = d => d ? `<path class="x" d="${d}"/>` : '';
+  // horizontal dimension x1..x2 at height y; ex: extension-line path data
+  const H = (x1, x2, y, k, m, s, o = {}) => g(k, X(o.ex) + `<path class="l" d="M${x1} ${y}H${x2}M${x1} ${y - 5}V${y + 5}M${x2} ${y - 5}V${y + 5}"/><path class="a" d="${aL(x1, y)}${aR(x2, y)}"/>` + T(o.lx ?? (x1 + x2) / 2, o.ly ?? y - 8, m, s, o.a));
+  const Hs = (x1, x2, y, k, m, s, o = {}) => g(k, X(o.ex) + `<path class="l" d="M${x1 - 18} ${y}H${x1}M${x2} ${y}H${x2 + 18}M${x1} ${y - 6}V${y + 6}M${x2} ${y - 6}V${y + 6}"/><path class="a" d="${aR(x1, y)}${aL(x2, y)}"/>` + T(o.lx ?? (x1 + x2) / 2, o.ly ?? y - 10, m, s, o.a));
+  const V = (y1, y2, x, k, m, s, o = {}) => g(k, X(o.ex) + `<path class="l" d="M${x} ${y1}V${y2}M${x - 5} ${y1}H${x + 5}M${x - 5} ${y2}H${x + 5}"/><path class="a" d="${aU(x, y1)}${aD(x, y2)}"/>` + T(o.lx ?? x + 8, o.ly ?? (y1 + y2) / 2 + 5, m, s, o.a ?? 'start'));
+  const Vs = (y1, y2, x, k, m, s, o = {}) => g(k, X(o.ex) + `<path class="l" d="M${x} ${y1 - 18}V${y1}M${x} ${y2}V${y2 + 18}M${x - 6} ${y1}H${x + 6}M${x - 6} ${y2}H${x + 6}"/><path class="a" d="${aD(x, y1)}${aU(x, y2)}"/>` + T(o.lx ?? x + 10, o.ly ?? (y1 + y2) / 2 + 5, m, s, o.a ?? 'start'));
+  const C = { fr4: '#2f2a40', F: 'rgb(226,114,153)', B: 'rgb(111,204,219)', edge: 'rgb(129,255,190)', via: 'rgb(227,209,46)', hole: '#131218', ink: '#2a2338' };
+  const svg = body => `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+  const R = (x0, y0, x1, y1, fill, extra = '') => `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${fill}" ${extra}/>`;
+  const Ci = (x, y, r, fill, extra = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${extra}/>`;
+  const note = (x, y, t, a = 'middle', dark) => `<text class="n${dark ? ' d' : ''}" x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
+  const edge = `stroke="${C.edge}" stroke-width="1.5"`;
+
+  function board() {
+    const x0 = 50, y0 = 36, s = 140, x1 = x0 + s, y1 = y0 + s, r = 20, cx = x1 - r, cy = y1 - r, d = r * Math.SQRT1_2;
+    const ey0 = 200, ey1 = 212;   // edge-on view of the board, thickness exaggerated
+    return svg(`<rect x="${x0}" y="${y0}" width="${s}" height="${s}" rx="${r}" fill="${C.fr4}" ${edge}/>`
+      + note((x0 + x1) / 2, (y0 + y1) / 2 + 4, 'square board, top view')
+      + `<rect x="${x0}" y="${ey0}" width="${s}" height="${ey1 - ey0}" fill="${C.fr4}" ${edge}/>` + note((x0 + x1) / 2, 230, 'edge view')
+      + H(x0, x1, 20, 'L', 'L', '', { ex: `M${x0} ${y0 + r}V14M${x1} ${y0 + r}V14`, ly: 12 })
+      + Vs(ey0, ey1, x1 + 16, 'tb', 't', 'b', { ex: `M${x1} ${ey0}H${x1 + 22}M${x1} ${ey1}H${x1 + 22}`, lx: x1 + 26, ly: ey1 - 1 })
+      + g('rc', X(`M${cx} ${cy}H${cx - 16}M${cx} ${cy}V${cy - 16}`) + `<path class="l" d="M${cx} ${cy}L${cx + d} ${cy + d}"/><path class="a" d="M${cx + d} ${cy + d}l-7.4 -2.5l4.9 -4.9Z"/>` + T(cx - 20, cy + 5, 'r', '', 'end')));
+  }
+  function lo(p) {
+    const cx = 120, cy = 120, r = 48, gp = 9, circ = p.shape === 'circle';
+    const shape = (rr, fill) => circ ? Ci(cx, cy, rr, fill) : R(cx - rr, cy - rr, cx + rr, cy + rr, fill);
+    return svg(R(24, 24, 216, 216, C.fr4, edge) + R(28, 28, 212, 212, C.F, 'opacity=".85"')
+      + shape(r + gp, C.fr4) + shape(r, C.F)
+      + note(cx, cy + 32, 'LO electrode', 'middle', 1) + note(cx, 202, 'guard ring', 'middle', 1)
+      + H(cx - r, cx + r, cy, 'a', circ ? 'd' : 'a', '')
+      + H(24, cx - r - gp, cy, 'w', 'w', '')
+      + Vs(cy - r - gp, cy - r, cx, 'g', 'g', '', { lx: cx + 11, ly: cy - r - gp - 7 }));
+  }
+  function hi() {
+    const x0 = 24, y0 = 12, s = 192, m = 34, gp = 8, x1 = x0 + s, y1 = y0 + s, mid = y0 + s / 2;
+    return svg(R(x0, y0, x1, y1, C.fr4, edge) + R(x0 + 4, y0 + 4, x1 - 4, y1 - 4, C.F, 'opacity=".85"')
+      + R(x0 + m - gp, y0 + m - gp, x1 - m + gp, y1 - m + gp, C.fr4) + R(x0 + m, y0 + m, x1 - m, y1 - m, C.F)
+      + note(120, mid + 30, 'HI counter electrode', 'middle', 1) + note(120, y0 + 24, 'guard border', 'middle', 1)
+      + [-6, 0, 6].map(dx => R(120 + dx - 1.6, y1 - 14, 120 + dx + 1.6, y1 - 3, 'none', `stroke="${C.ink}" stroke-width="1"`)).join('')
+      + R(111, y1, 129, y1 + 18, 'none', 'stroke="#8a84a6" stroke-dasharray="3 3"') + note(136, y1 + 16, 'SMA', 'start')
+      + H(x0, x0 + m, mid, 'm', 'm', '')
+      + Hs(x1 - m, x1 - m + gp, mid, 'gh', 'g', 'h'));
+  }
+  function sample() {
+    const bx1 = 186;
+    return svg(R(16, 172, bx1, 192, C.fr4) + R(16, 168, bx1, 172, C.F) + note(101, 186, 'LO board')
+      + R(36, 108, 166, 168, 'rgba(197,163,255,.32)', 'stroke="rgba(220,200,255,.5)"') + note(101, 142, 'sample')
+      + R(16, 84, bx1, 104, C.fr4) + R(16, 104, bx1, 108, C.F) + note(101, 98, 'HI board')
+      + R(16, 30, bx1, 54, 'none', 'stroke="#8a84a6" stroke-dasharray="4 4"') + note(101, 46, 'HI board, thickest sample')
+      + V(108, 168, 202, 't', 't', '', { ex: `M${bx1 + 2} 108H208M${bx1 + 2} 168H208`, lx: 209, ly: 143 })
+      + V(54, 168, 226, 'tmax', 't', 'max', { ex: `M${bx1 + 2} 54H232M208 168H232`, lx: 226, ly: 46, a: 'middle' }));
+  }
+  function cu() {
+    const x = 100, tw = 6, cl = 10, ey = 220, py = 208, vx = 176, vy = 124;
+    return svg(R(10, 10, 230, ey, C.fr4)
+      + R(10, 10, x - tw - cl, py, C.B, 'opacity=".85"') + R(x + tw + cl, 10, 230, py, C.B, 'opacity=".85"')
+      + R(x - tw, 10, x + tw, ey, C.B)
+      + `<path d="M10 ${ey}H230" ${edge}/>` + note(230, 236, 'board edge', 'end')
+      + [24, 60, 140, 176, 212].map(cx => Ci(cx, 34, 6, C.via) + Ci(cx, 34, 2.5, C.hole)).join('')
+      + Ci(vx, vy, 24, C.via) + Ci(vx, vy, 11, C.hole) + note(vx, 88, 'via, enlarged', 'middle', 1)
+      + H(176, 212, 16, 'viaPitch', 'p', '', { ex: 'M176 28V11M212 28V11', ly: 10, lx: 194 })
+      + H(vx - 24, vx + 24, 166, 'viaD', 'D', 'v', { ex: `M${vx - 24} ${vy}V171M${vx + 24} ${vy}V171`, ly: 184 })
+      + H(vx - 11, vx + 11, vy, 'viaDrill', 'd', 'v', { ly: vy - 15 })
+      + Hs(x - tw, x + tw, 112, 'trW', 'w', 't', { ly: 100 })
+      + Hs(x + tw, x + tw + cl, 152, 'trClr', 'c', 't', { lx: x + tw + cl + 22, ly: 157, a: 'start' })
+      + Vs(py, ey, 40, 'e', 'e', '', { lx: 52, ly: 218 }));
+  }
+  function holes(p) {
+    const hx = 100, hy = 100, r = 22;
+    return svg(`<g opacity="${p.holes ? 1 : 0.3}">` + R(30, 30, 240, 240, C.fr4) + R(34, 34, 240, 240, C.F, 'opacity=".85"')
+      + Ci(hx, hy, r + 5, C.fr4) + Ci(hx, hy, r, C.hole, edge)
+      + `<path d="M30 240V30H240" fill="none" ${edge}/>` + note(236, 22, 'board corner', 'end')
+      + H(30, hx, 170, 'holeIn', 'i', 'h', { ex: `M${hx} ${hy}V176` })
+      + V(30, hy, 170, 'holeIn', 'i', 'h', { ex: `M${hx} ${hy}H176` })
+      + H(hx - r, hx + r, 56, 'holeD', 'D', 'h', { ex: `M${hx - r} ${hy}V50M${hx + r} ${hy}V50`, ly: 48 })
+      + '</g>');
+  }
+  return { board, lo, hi, sample, cu, holes };
+})();
+function drawIll() {
+  $('v_w').textContent = f(GEN.calc(P).w);
+  { const off = Math.abs(P.tb - GEN.FR4.t) > 0.005, w = $('w_tb');
+    w.hidden = !off; w.textContent = off ? `Not the default 1.57 mm: the Amphenol 132289 connector fits only 1.57 mm boards.` : '';
+    $('i_tb').classList.toggle('warned', off); }
+  for (const [id, fn] of [['board', ILL.board], ['lo', ILL.lo], ['hi', ILL.hi], ['sample', ILL.sample], ['cu', ILL.cu], ['holes', ILL.holes]]) {
+    const el = $('ill_' + id); if (el) el.innerHTML = fn(P);
+  }
+  $('s_a').innerHTML = P.shape === 'circle' ? '<i>d</i>' : '<i>a</i>';
+  hl();
+}
+
+function render() {
+  drawIll();
+  const msgs = GEN.check(P), c = GEN.calc(P), G = GEN.geom(P, 'LO'), H = GEN.geom(P, 'HI');
+  const rows = [
+    ['C with sample (εr ' + f(P.er) + ', t = ' + f(P.t) + ' mm)', c.cDut.toFixed(2) + ' pF', true],
+    ['C with air, t = ' + f(P.t) + ' mm', c.cAir.toFixed(2) + ' pF'],
+    ['Board size (each)', `${f(c.L)} × ${f(c.L)} mm`],
+    [c.circ ? 'Effective area π(d + Bg)²/4' : 'Effective area (a + Bg)²', `${c.aEff.toFixed(1)} mm²`],
+    ['Gap factor B at t = ' + f(P.t) + ' mm', c.B.toFixed(3)],
+    ['Counter electrode side', `${f(c.es)} mm`],
+    ['Counter electrode overhang past LO electrode', `${f(c.overhang)} mm`],
+    ['LO electrode to outer guard plane (through FR-4)', c.cLoPar.toFixed(0) + ' pF'],
+    ['HI electrode to outer guard plane (through FR-4)', c.cHiPar.toFixed(0) + ' pF'],
+    ['Guard-width error, t = ' + f(P.tmax) + ' mm', (c.errMax < 0.01 ? '< 0.01' : '−' + c.errMax.toFixed(2)) + ' %'],
+    ['Stitching vias, LO board', `${G.vias.length}`],
+    ['Stitching vias, HI board', `${H.vias.length}`]
+  ];
+  { const fe = e => e < 0.01 ? 'less than 0.01 % low' : `about ${e < 1 ? e.toFixed(2) : e.toFixed(1)} % low`;
+    $('guardLive').textContent = `Your geometry: u = ${f(c.reach)} mm. At the thickest sample (t = ${f(P.tmax)} mm) the capacitance reads ${fe(c.errMax)}; at t = ${f(P.t)} mm it reads ${fe(c.errT)}. To meet your ${f(P.target)} % target at t = ${f(P.tmax)} mm, with a 25 % margin for the model’s accuracy, u must be at least ${f(Math.ceil(c.need * 2) / 2)} mm.`; }
+  $('read').innerHTML = rows.map(([k, v, big]) => `<div><span>${k}</span><span class="num${big ? ' big' : ''}">${v}</span></div>`).join('');
+  const errs = msgs.filter(m => m.lvl === 'error');
+  const has = k => msgs.some(m => m.key === k), pct = e => e < 0.01 ? 'under 0.01 %' : `about ${e < 1 ? e.toFixed(2) : e.toFixed(1)} %`;
+  const good = [];
+  if (!has('guard')) good.push(`<b>Guard width:</b> at the thickest sample (${f(P.tmax)} mm) the edge error is ${pct(c.errMax)}, within your ${f(P.target)} % target.`);
+  if (!has('size')) good.push(`<b>Electrode size:</b> ${f(P.a)} mm is at least 4 × the ${f(P.tmax)} mm thickest sample, as ASTM D257 asks.`);
+  if (!errs.length) good.push('<b>Layout:</b> the connector, mounting holes, vias and electrodes fit on both boards with the set clearances.');
+  const label = k => { const l = document.querySelector(`label[for="i_${k}"]`); return l ? l.textContent : k; };
+  const fieldErrs = [...bad].map(([k, m]) => `<li class="error"><b>Fix:</b> ${label(k)}: ${m} Until then the preview and readouts use the last valid value, ${f(P[k])}.</li>`).join('');
+  $('msgs').innerHTML = fieldErrs + msgs.map(m => `<li class="${m.lvl}">${m.lvl === 'error' ? '<b>Fix:</b> ' : '<b>Check:</b> '}${m.s}</li>`).join('')
+    + good.map(s => `<li class="ok">${s}</li>`).join('');
+  const blocked = errs.length > 0 || bad.size > 0;
+  $('dlBtn').disabled = blocked;
+  for (const id of ['cpLO', 'cpHI']) $(id).disabled = blocked;
+  draw();
+}
+
+const status = t => { $('status').textContent = t; };
+$('dlBtn').addEventListener('click', async () => {
+  if (!dl) { status('Downloads are not available in this view. Use the copy buttons and save the text as .kicad_pcb files.'); return; }
+  const data = GEN.bundle(P);
+  try {
+    await dl.save({ filename: `guard_ring_fixture_a${f(P.a)}_g${f(P.g)}.zip`, data });
+    status('Saved. Unzip, open each board in KiCad and press B to fill the zones.');
+  } catch (e) {
+    const code = e && e.code;
+    status(code === 'declined' ? 'Download cancelled.' : code === 'rate_limited' ? 'A download prompt is already open; try again in a moment.'
+      : code === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser, or use the copy buttons.'
+      : 'Download is not available here. Use the copy buttons instead.');
+  }
+});
+const copy = async kind => {
+  try { await navigator.clipboard.writeText(GEN.buildPcb(P, kind)); status(`${kind} board copied. Paste it into a text file named ${kind}.kicad_pcb.`); }
+  catch (e) { status('The clipboard is blocked here; use the download instead.'); }
+};
+$('cpLO').addEventListener('click', () => copy('LO'));
+$('cpHI').addEventListener('click', () => copy('HI'));
+
+// pan and zoom
+{
+  const pv = $('pv'), fig = pv.parentElement, ptrs = new Map(), hint = $('pzHint');
+  // The preview takes wheel and drag input only once it has been pressed, so the page scrolls normally over it.
+  // A press unlocks it (and starts a drag right away); it locks again only when the page itself scrolls.
+  let active = false, hintT = 0;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  hint.textContent = coarse ? 'Touch to zoom and pan' : 'Press to zoom and pan';
+  const setActive = on => { active = on; fig.classList.toggle('active', on); if (on) hint.classList.remove('show'); };
+  const showHint = () => { hint.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => hint.classList.remove('show'), 1200); };
+  addEventListener('scroll', () => { if (active && !ptrs.size) setActive(false); }, { passive: true });
+  const zoomAt = (k, px, py) => {
+    if (!PV) return;
+    const { v, W, H, fitS } = PV, ns = Math.min(fitS * 1.5, Math.max(fitS / 60, v.s * k));
+    const wx = v.cx - W * v.s / 2 + px * v.s, wy = v.cy - H * v.s / 2 + py * v.s;
+    view = { s: ns, cx: wx + W * ns / 2 - px * ns, cy: wy + H * ns / 2 - py * ns };
+    draw();
+  };
+  const pan = (dx, dy) => { const { v } = PV; view = { ...v, cx: v.cx - dx * v.s, cy: v.cy - dy * v.s }; };
+  pv.addEventListener('wheel', e => { if (!active) { showHint(); return; } e.preventDefault(); const r = pv.getBoundingClientRect(); zoomAt(Math.exp(e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  pv.addEventListener('pointerdown', e => { if (!active) setActive(true); pv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pv.classList.add('drag'); });
+  pv.addEventListener('pointermove', e => {
+    if (!active) return;
+    const p = ptrs.get(e.pointerId); if (!p || !PV) return;
+    if (ptrs.size === 1) { pan(e.clientX - p.x, e.clientY - p.y); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); draw(); return; }
+    const [a, b] = [...ptrs.values()], m0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d0 = Math.hypot(a.x - b.x, a.y - b.y);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [c, d] = [...ptrs.values()], m1 = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 }, d1 = Math.hypot(c.x - d.x, c.y - d.y);
+    pan(m1.x - m0.x, m1.y - m0.y);
+    const r = pv.getBoundingClientRect();
+    if (d0 > 0 && d1 > 0) zoomAt(d0 / d1, m1.x - r.left, m1.y - r.top); else draw();
+  });
+  const up = e => {
+    ptrs.delete(e.pointerId); if (!ptrs.size) pv.classList.remove('drag');
+  };
+  pv.addEventListener('pointerup', up); pv.addEventListener('pointercancel', up);
+  $('zIn').addEventListener('click', () => PV && zoomAt(1 / 1.6, PV.W / 2, PV.H / 2));
+  $('zOut').addEventListener('click', () => PV && zoomAt(1.6, PV.W / 2, PV.H / 2));
+  $('zFit').addEventListener('click', () => { view = null; draw(); });
+}
+render(); drawConn();
+
+const ro = new ResizeObserver(() => draw()); ro.observe($('pv'));
+(async () => {
+  try { if (window.claude && claude.use) dl = await claude.use('downloads'); } catch (e) { dl = null; }
+  if (!dl) status('Download works only on the published page in Claude; elsewhere, use the copy buttons.');
+})();
+}
+</script>
+</body>
+</html>
