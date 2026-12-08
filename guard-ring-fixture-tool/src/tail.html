@@ -24,13 +24,14 @@ const FIELDS = [
     ['t', SY('t'), 'Sample thickness for estimate', 'mm', 0.05, 50, 0.5, 'Used for the capacitance readouts and the gap factor B.'],
     ['er', SY('ε', 'r'), 'Relative permittivity for estimate', '', 1, 100, 0.1, 'Epoxy is about 3.5–4.5.'],
     ['target', '', 'Guard-width error target', '%', 0.05, 10, 0.05, 'Allowed capacitance error from the finite guard width, at the thickest sample.']]],
-  ['cu', 'Copper and vias', [
+  ['cu', 'Copper, vias and mask', [
     ['e', SY('e'), 'Copper to board edge', 'mm', 0.25, 3, 0.05, ''],
     ['viaPitch', SY('p'), 'Stitching via pitch', 'mm', 2, 20, 0.5, 'Spacing of the vias that tie the inner-face guard copper to the outer guard plane.'],
     ['viaD', SY('D', 'v'), 'Via pad diameter', 'mm', 0.5, 2, 0.05, ''],
     ['viaDrill', SY('d', 'v'), 'Via drill diameter', 'mm', 0.2, 1.2, 0.05, ''],
     ['trW', SY('w', 't'), 'Signal trace width', 'mm', 0.15, 2, 0.05, 'Outer-face trace from the SMA centre pad to the electrode via.'],
-    ['trClr', SY('c', 't'), 'Trace clearance in guard plane', 'mm', 0.2, 3, 0.05, 'Copper-free gap around the signal trace and electrode via in the outer guard plane.']]],
+    ['trClr', SY('c', 't'), 'Trace clearance in guard plane', 'mm', 0.2, 3, 0.05, 'Copper-free gap around the signal trace and electrode via in the outer guard plane.'],
+    ['mask', '', 'Solder mask over electrodes', 'bool', 'Off: the inner face has no solder mask, so the sample touches the copper (recommended). On: the inner face is covered with mask, which insulates the electrodes but adds a thin dielectric layer in series with the sample.']]],
   ['holes', 'Mounting holes', [
     ['holes', '', 'Corner holes', 'bool'],
     ['holeD', SY('D', 'h'), 'Hole diameter', 'mm', 2, 6, 0.1, '3.2 mm for M3 nylon screws.'],
@@ -47,7 +48,7 @@ const row = ([k, sym, label, u, mn, mx, st, hint]) => {
   const lab = (extra = '') => `<div class="lab"><label for="i_${k}">${label}</label>${extra}</div>`;
   const symc = `<span class="sym" id="s_${k}" aria-hidden="true">${sym}</span>`;
   if (u === 'calc') return `<div class="f" data-row="${k}">${symc}<div class="lab"><span class="lbl">${label}</span><small>${mn}</small></div><span class="in calc"><output id="v_${k}"></output><span class="u">mm</span></span></div>`;
-  if (u === 'bool') return `<div class="f" data-row="${k}">${symc}${lab()}<span class="in ck"><input type="checkbox" id="i_${k}" data-k="${k}"></span></div>`;
+  if (u === 'bool') return `<div class="f" data-row="${k}">${symc}${lab(mn ? `<small>${mn}</small>` : '')}<span class="in ck"><input type="checkbox" id="i_${k}" data-k="${k}"></span></div>`;
   if (u === 'choice') return `<div class="f" data-row="${k}">${symc}${lab(mx ? `<small>${mx}</small>` : '')}<span class="in"><select id="i_${k}" data-k="${k}">${mn.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></span></div>`;
   return `<div class="f" data-row="${k}">${symc}${lab(`<small class="err" id="x_${k}" hidden></small><small class="wrn" id="w_${k}" hidden></small>${hint ? `<small>${hint}</small>` : ''}`)}<span class="in"><input type="text" id="i_${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-u="${u}" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="x_${k}"><span class="u">${u}</span></span></div>`;
 };
@@ -369,6 +370,9 @@ function render() {
   const good = [];
   if (!has('guard')) good.push(`<b>Guard width:</b> at the thickest sample (${f(P.tmax)} mm) the edge error is ${pct(c.errMax)}, within your ${f(P.target)} % target.`);
   if (!has('size')) good.push(`<b>Electrode size:</b> ${f(P.a)} mm is at least 4 × the ${f(P.tmax)} mm thickest sample, as ASTM D257 asks.`);
+  $('maskNote').innerHTML = P.mask
+    ? 'The inner faces are covered with solder mask, so the sample rests on the mask, not on the metal. The mask (typically 10–30 µm, εr about 3.5–4) is a thin dielectric layer in series with the sample: the capacitance reads low, by an amount that depends on the mask thickness. Ask your fabricator for the thickness, or measure it, and correct for it. The electrode via is tented by the mask; for the flattest surface order it filled and capped (IPC-4761 Type VII: filled, planarised and plated over).'
+    : 'The inner faces have no solder mask, so the sample rests directly on the metal. Order an ENIG finish: it is flat (unlike HASL) and does not tarnish. Either order the electrode via filled and capped (IPC-4761 Type VII: filled, planarised and plated over) or leave it open; do not let solder fill it, as that leaves a bump under the sample.';
   if (!errs.length) good.push('<b>Layout:</b> the connector, mounting holes, vias and electrodes fit on both boards with the set clearances.');
   const label = k => { const l = document.querySelector(`label[for="i_${k}"]`); return l ? l.textContent : k; };
   const fieldErrs = [...bad].map(([k, m]) => `<li class="error"><b>Fix:</b> ${label(k)}: ${m} Until then the preview and readouts use the last valid value, ${f(P[k])}.</li>`).join('');
