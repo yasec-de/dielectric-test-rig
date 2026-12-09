@@ -1,0 +1,11 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "ashen-logo") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/ashen-logo.pretty") (options "") (descr ""))
+	(lib (name "ashen-logo-text") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/ashen-logo-text.pretty") (options "") (descr ""))
+	(lib (name "BMFTR-Logo") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/BMFTR-Logo.pretty") (options "") (descr ""))
+	(lib (name "HighSpeed_Interface") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/HighSpeed_Interface") (options "") (descr ""))
+	(lib (name "ngi-zero-commons-logo") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/ngi-zero-commons-logo.pretty") (options "") (descr ""))
+	(lib (name "nlnet-logo") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/nlnet-logo.pretty") (options "") (descr ""))
+	(lib (name "PTF-Logo") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/PTF-Logo.pretty") (options "") (descr ""))
+	(lib (name "PTF-Logo-Mask") (type "KiCad") (uri "/home/jaseg/Sync/docs/pcbs/logos/PTF-Logo-Mask.pretty") (options "") (descr ""))
+)
